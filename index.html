@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Öltank Füllstand</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background-color: transparent; }
+    .wave-1 { animation: wave-1 8s linear infinite; }
+    .wave-2 { animation: wave-2 12s linear infinite; }
+    @keyframes wave-1 {
+      0% { transform: translateX(0px); }
+      100% { transform: translateX(-400px); }
+    }
+    @keyframes wave-2 {
+      0% { transform: translateX(0px); }
+      100% { transform: translateX(-400px); }
+    }
+  </style>
+<link rel="stylesheet" href="/index.css">
+<script type="importmap">
+{
+  "imports": {
+    "react": "https://aistudiocdn.com/react@^19.2.0",
+    "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.0/",
+    "react/": "https://aistudiocdn.com/react@^19.2.0/"
+  }
+}
+</script>
+</head>
+<body class="bg-transparent">
+  <div id="root"></div>
+
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    // --- UTILS & CALCULATIONS (korrigiert für liegenden Tank) ---
+    const TANK_CONSTANTS = {
+        tankHeight: 160, // cm, entspricht Durchmesser
+        tankLength: 188, // cm, Länge des Zylinders
+        maxLitersTotal: 3000,
+        warnLiters: 350,
+    };
+
+    /**
+     * Berechnet das Volumen (in Litern) eines liegenden Zylinders für eine gegebene Füllhöhe.
+     */
+    function getVolumeForHeight(fillHeight) {
+        const { tankHeight, tankLength, maxLitersTotal } = TANK_CONSTANTS;
+        const r = tankHeight / 2;
+        const h = Math.max(0, Math.min(tankHeight, fillHeight));
+
+        if (h === 0) return 0;
+        if (h === tankHeight) return maxLitersTotal;
+
+        const area = (r * r * Math.acos((r - h) / r) - (r - h) * Math.sqrt(2 * r * h - h * h));
+        const maxArea = Math.PI * r * r;
+        const volumeRatio = area / maxArea;
+        
+        return volumeRatio * maxLitersTotal;
+    }
+
+    function calculateTankMetrics(sensorDistance) {
+        const { tankHeight, maxLitersTotal, warnLiters } = TANK_CONSTANTS;
+        const distance = Math.max(0, Math.min(tankHeight, sensorDistance || tankHeight));
+        const fillHeight = tankHeight - distance;
+        
+        const totalLiters = getVolumeForHeight(fillHeight);
+        const percentage = (totalLiters / maxLitersTotal) * 100;
+
+        return {
+            fillHeight,
+            totalLiters,
+            percentage,
+            warning: totalLiters < warnLiters,
+        };
+    }
+    
+    // --- COMPONENTS ---
+    const WavePath = ({ className, style, color, opacity }) => {
+      const amplitude = 10;
+      const wavePath = `M -400 ${amplitude} C -300 ${amplitude}, -300 0, -200 0 S -100 -${amplitude}, 0 0 S 100 ${amplitude}, 200 0 S 300 -${amplitude}, 400 0 V 200 H -400 Z`;
+      return <path className={className} style={style} d={wavePath} fill={color} opacity={opacity} />;
+    };
+
+    const OilTankCard = ({ fillPercentage, totalLiters }) => {
+        const svgWidth = 450;
+        const svgHeight = 200;
+        const tankRadius = 90;
+        const tankLength = 300;
+        const tankStartY = 10;
+        const tankVisualHeight = 180;
+        const tankStartX = 25;
+        const tankEndX = tankStartX + tankLength;
+
+        // Visual height calculation based on percentage of area
+        let visualFillHeight = 0;
+        if (fillPercentage > 0) {
+            let low = 0;
+            let high = tankVisualHeight;
+            for(let i=0; i<50; i++) {
+                const h = (low + high) / 2;
+                const r = tankVisualHeight / 2;
+                const area = r * r * Math.acos((r-h)/r) - (r-h) * Math.sqrt(2*r*h - h*h);
+                const maxArea = Math.PI * r * r;
+                const currentPercentage = (area / maxArea) * 100;
+                if(currentPercentage < fillPercentage) {
+                    low = h;
+                } else {
+                    high = h;
+                }
+            }
+            visualFillHeight = high;
+        }
+        
+        const liquidY = tankStartY + tankVisualHeight - visualFillHeight;
+
+        const tankPath = `M ${tankStartX} ${tankStartY} C ${tankStartX - 30} ${tankStartY}, ${tankStartX - 30} ${tankStartY + tankVisualHeight}, ${tankStartX} ${tankStartY + tankVisualHeight} H ${tankEndX} C ${tankEndX + 30} ${tankStartY + tankVisualHeight}, ${tankEndX + 30} ${tankStartY}, ${tankEndX} ${tankStartY} Z`;
+        
+        // Scale calculation
+        const scaleX = tankEndX + 40;
+        const scaleTopY = tankStartY;
+        const scaleBottomY = tankStartY + tankVisualHeight;
+        const indicatorY = scaleBottomY - (totalLiters / TANK_CONSTANTS.maxLitersTotal) * tankVisualHeight;
+        const scaleTicks = [0, 500, 1000, 1500, 2000, 2500, 3000];
+
+        // Colors
+        const oilBaseColor = '#d97706'; // Darker Orange
+        const indicatorColor = '#f97316'; // Brighter Orange
+
+        return (
+            <div className="bg-slate-800 p-4 rounded-xl shadow-lg w-full border border-slate-700">
+                <h2 className="text-lg font-bold text-center mb-2 text-slate-200">Öltank Füllstand</h2>
+                <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="w-full h-auto">
+                    <defs>
+                        <linearGradient id="tank-gradient" x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" stopColor="#6b7280" />
+                            <stop offset="50%" stopColor="#4b5563" />
+                            <stop offset="100%" stopColor="#374151" />
+                        </linearGradient>
+                        <clipPath id="tank-clip"><path d={tankPath} /></clipPath>
+                    </defs>
+
+                    <path d={tankPath} fill="url(#tank-gradient)" />
+
+                    <g clipPath="url(#tank-clip)">
+                        <rect x="0" y={liquidY} width={svgWidth} height={svgHeight} fill={oilBaseColor} />
+                        <g transform={`translate(0, ${liquidY})`}>
+                            <WavePath className="wave-1" color={oilBaseColor} opacity={0.7} />
+                            <WavePath className="wave-2" color={oilBaseColor} opacity={0.5} style={{transform: 'translateX(100px)'}} />
+                        </g>
+                    </g>
+                    
+                    <path d={tankPath} fill="none" stroke="#1f2937" strokeWidth="4" />
+
+                    <g className="scale" transform={`translate(${scaleX}, 0)`}>
+                        <line x1="0" y1={scaleTopY} x2="0" y2={scaleBottomY} stroke="#9ca3af" strokeWidth="2" />
+                        {scaleTicks.map(liter => {
+                            const y = scaleBottomY - (liter / TANK_CONSTANTS.maxLitersTotal) * tankVisualHeight;
+                            return (
+                                <g key={liter}>
+                                    <line x1="-5" y1={y} x2="5" y2={y} stroke="#9ca3af" strokeWidth="2" />
+                                    <text x="10" y={y + 4} fill="#e5e7eb" fontSize="10" fontFamily="sans-serif">{liter} L</text>
+                                </g>
+                            );
+                        })}
+                        <path d={`M -8 ${indicatorY} L 0 ${indicatorY - 5} L 0 ${indicatorY + 5} Z`} fill={indicatorColor} />
+                    </g>
+                </svg>
+            </div>
+        );
+    };
+
+    // --- MAIN APP ---
+    const App = () => {
+        const [tankData, setTankData] = useState({ fillHeight: 0, totalLiters: 0, percentage: 0, warning: false });
+
+        useEffect(() => {
+            const params = new URLSearchParams(window.location.search);
+            const sensorDistance = parseFloat(params.get('sensor_distance'));
+            const data = calculateTankMetrics(isNaN(sensorDistance) ? TANK_CONSTANTS.tankHeight : sensorDistance);
+            setTankData(data);
+        }, []);
+
+        return (
+            <div className="min-h-screen bg-slate-900 text-white flex flex-col items-center justify-center p-4 font-sans">
+                <div className="w-full max-w-lg mx-auto flex flex-col items-center gap-8">
+                    <OilTankCard 
+                        fillPercentage={tankData.percentage} 
+                        totalLiters={tankData.totalLiters}
+                    />
+                    <div className="w-full bg-slate-800 p-6 rounded-xl shadow-lg border border-slate-700 text-slate-300">
+                        <h3 className="text-lg font-bold text-slate-200 mb-4 text-center">Berechnete Werte</h3>
+                        <div className="grid grid-cols-3 gap-4 text-center">
+                            <div>
+                                <span className="block text-sm text-slate-400">Inhalt (Gesamt)</span>
+                                <span className="block text-2xl font-semibold text-white">{tankData.totalLiters.toFixed(1)} L</span>
+                            </div>
+                            <div>
+                                <span className="block text-sm text-slate-400">Füllhöhe</span>
+                                <span className="block text-2xl font-semibold text-white">{tankData.fillHeight.toFixed(1)} cm</span>
+                            </div>
+                            <div>
+                                <span className="block text-sm text-slate-400">Füllstand</span>
+                                <span className="block text-2xl font-semibold text-white">{tankData.percentage.toFixed(1)} %</span>
+                            </div>
+                        </div>
+                        {tankData.warning && (
+                            <div className="mt-4 p-3 bg-red-900/50 border border-red-700 rounded-lg text-center text-red-300 font-semibold">
+                                ⚠️ Warnung: Tankinhalt unter {TANK_CONSTANTS.warnLiters} Liter!
+                            </div>
+                        )}
+                    </div>
+                </div>
+            </div>
+        );
+    };
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+<script type="module" src="/index.tsx"></script>
+</body>
+</html>

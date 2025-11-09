@@ -1,0 +1,5 @@
+{
+  "name": "Connected Oil Tank Level Display",
+  "description": "A visually appealing React component to display the liquid level in two connected, horizontal oil tanks, designed as a tile for home automation dashboards like Home Assistant. It features a realistic liquid appearance with a dynamic wave animation.",
+  "requestFramePermissions": []
+}
